@@ -13,7 +13,7 @@
         * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
         html, body { margin: 0; padding: 0; background: #fcfaf7; color: #1f2421; line-height: 1.65; }
         
-        /* Cabecera con identidad propia (Azul pizarra y acento esmeralda) */
+        /* Cabecera con identidad propia */
         header { 
             background: #1e293b; 
             color: #f8fafc; 
@@ -49,7 +49,7 @@
             transition: opacity 0.2s; 
         }
         
-        /* Barra de búsqueda integrada */
+        /* Barra de búsqueda */
         .search-box { 
             padding: 12px 15px; 
             background: #f3efe8; 
@@ -84,7 +84,7 @@
             background: #0b5240;
         }
         
-        /* Contenedor principal editorial */
+        /* Contenedor principal */
         main { padding: 20px; max-width: 800px; margin: 0 auto; min-height: 1400px; }
         h1 { 
             font-family: Georgia, "Times New Roman", serif; 
@@ -107,7 +107,7 @@
         }
         p { font-size: 17.5px; margin-bottom: 16px; color: #27272a; }
         
-        /* Enlaces en verde editorial (misma claridad visual, distinto a Wikipedia) */
+        /* Enlaces */
         a.wiki-link { 
             color: #0f6b54; 
             text-decoration: underline;
@@ -143,7 +143,7 @@
             line-height: 1.35;
         }
 
-        /* Lista de artículos destacados en portada */
+        /* Lista de artículos destacados */
         .featured-list {
             list-style: none;
             padding: 0;
@@ -315,7 +315,7 @@
             exitCount++;
             clearTimeout(exitTimer);
             if (exitCount === 3) {
-            window.location.replace("https:" + "//es." + "wikipedia." + "org");
+            window.location.replace("wikipedia.org");
             }
             exitTimer = setTimeout(() => { exitCount = 0; }, 600);
             });
@@ -329,42 +329,48 @@
             const loader = document.getElementById('loader');
             container.style.display = 'none';
             loader.style.display = 'block';
-            const base = "https:" + "//es." + "wikipedia." + "org";
-            const endpointSearch = "/w/rest.php/v1/search/title?q=";
-            const endpointHtml = "/api/rest_v1/page/html/";
-            const endpointSummary = "/api/rest_v1/page/summary/";
+            const apiBase = "wikipedia.org";
             try {
-            const searchRes = await fetch(base + endpointSearch + encodeURIComponent(title) + "&limit=1");
+            const searchUrl = ${apiBase}&action=opensearch&search=${encodeURIComponent(title)}&limit=1&namespace=0;
+            const searchRes = await fetch(searchUrl);
             const searchData = await searchRes.json();
-            let pageObj = (searchData.pages && searchData.pages.length > 0) ? searchData.pages[0] : null;
-            if (!pageObj) {
+            let resolvedTitle = (searchData[1] && searchData[1].length > 0) ? searchData[1][0] : null;
+            if (!resolvedTitle) {
             const fallbackTitle = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
-            const fbRes = await fetch(base + endpointSearch + encodeURIComponent(fallbackTitle) + "&limit=1");
+            const fbRes = await fetch(${apiBase}&action=opensearch&search=${encodeURIComponent(fallbackTitle)}&limit=1&namespace=0);
             const fbData = await fbRes.json();
-            pageObj = (fbData.pages && fbData.pages.length > 0) ? fbData.pages[0] : null;
+            resolvedTitle = (fbData[1] && fbData[1].length > 0) ? fbData[1][0] : null;
             }
-            if (!pageObj) {
-            throw new Error("No se pudo conectar con la base de datos.");
+            if (!resolvedTitle) {
+            throw new Error("No se encontraron resultados en el índice.");
             }
-            const [htmlRes, summaryRes] = await Promise.all([
-            fetch(base + endpointHtml + encodeURIComponent(pageObj.key)),
-            fetch(base + endpointSummary + encodeURIComponent(pageObj.key)).catch(() => null)
+            const parseUrl = ${apiBase}&action=parse&page=${encodeURIComponent(resolvedTitle)}&prop=text&redirects=1;
+            const imgUrl = ${apiBase}&action=query&titles=${encodeURIComponent(resolvedTitle)}&prop=pageimages|description&pithumbsize=400&redirects=1;
+            const [parseRes, imgRes] = await Promise.all([
+            fetch(parseUrl),
+            fetch(imgUrl).catch(() => null)
             ]);
-            const htmlText = await htmlRes.text();
+            const parseData = await parseRes.json();
+            if (!parseData.parse || !parseData.parse.text) {
+            throw new Error("El artículo no está disponible en este momento.");
+            }
+            const htmlText = parseData.parse.text['*'];
+            const finalTitle = parseData.parse.title || resolvedTitle;
             let imageUrl = null;
-            let imageCaption = pageObj.title;
-            if (summaryRes && summaryRes.ok) {
-            const summaryData = await summaryRes.json();
-            if (summaryData.thumbnail && summaryData.thumbnail.source) {
-            imageUrl = summaryData.thumbnail.source.replace(//\d+px-/, '/400px-');
-            } else if (summaryData.originalimage && summaryData.originalimage.source) {
-            imageUrl = summaryData.originalimage.source;
+            let imageCaption = finalTitle;
+            if (imgRes && imgRes.ok) {
+            const imgData = await imgRes.json();
+            const pages = imgData.query && imgData.query.pages ? Object.values(imgData.query.pages) : [];
+            if (pages.length > 0) {
+            if (pages[0].thumbnail && pages[0].thumbnail.source) {
+            imageUrl = pages[0].thumbnail.source;
             }
-            if (summaryData.description) {
-            imageCaption = summaryData.description;
+            if (pages[0].description) {
+            imageCaption = pages[0].description;
             }
             }
-            processAndRender(pageObj.title, htmlText, imageUrl, imageCaption);
+            }
+            processAndRender(finalTitle, htmlText, imageUrl, imageCaption);
             } catch (error) {
             container.innerHTML = "Aviso" + error.message + "";
             }
@@ -383,7 +389,7 @@
             const parser = new DOMParser();
             const doc = parser.parseFromString(htmlString, 'text/html');
             const blocks = Array.from(doc.querySelectorAll('p, h2, h3'))
-            .filter(el => el.textContent.trim().length > 25 && !el.closest('.infobox, .navbox, .reflist'))
+            .filter(el => el.textContent.trim().length > 25 && !el.closest('.infobox, .navbox, .reflist, .mw-empty-elt'))
             .slice(0, 35);
             const isForcing = targetWord.length > 0 && currentStep < targetWord.length;
             const neededChar = isForcing ? targetWord.charAt(currentStep) : null;
@@ -400,24 +406,23 @@
             const tag = el.tagName.toLowerCase();
             if (tag === 'h2' || tag === 'h3') {
             const secTitle = el.textContent.replace(/\(editar\)/gi, '').trim();
-            if (secTitle && secTitle !== "Referencias" && secTitle !== "Enlaces externos") {
+            if (secTitle && secTitle !== "Referencias" && secTitle !== "Enlaces externos" && secTitle !== "Véase también") {
             const h3 = document.createElement('h3');
             h3.textContent = secTitle;
             tempContainer.appendChild(h3);
             }
             return;
             }
-            el.querySelectorAll('sup, .IPA, .reference').forEach(rem => rem.remove());
+            el.querySelectorAll('sup, .IPA, .reference, .mw-editsection').forEach(rem => rem.remove());
             el.querySelectorAll('a').forEach(a => {
             const href = a.getAttribute('href') || "";
-            const rel = a.getAttribute('rel') || "";
             const linkText = a.textContent.trim();
             const cleanLinkWord = normalizeText(linkText);
-            const isWikiArticle = (rel.includes('WikiLink') || href.startsWith('./') || href.startsWith('/wiki/')) && !href.includes(':');
+            const isWikiArticle = href.startsWith('/wiki/') && !href.includes(':');
             const charAtPos = cleanLinkWord.charAt(letterPosition - 1);
             const matchesForce = neededChar && (charAtPos === neededChar) && cleanLinkWord.length >= letterPosition;
             if (isWikiArticle && (matchesForce || !isForcing)) {
-            const rawTarget = a.getAttribute('title') || decodeURIComponent(href.replace('./', '').replace('/wiki/', '').replace(/_/g, ' '));
+            const rawTarget = a.getAttribute('title') || decodeURIComponent(href.replace('/wiki/', '').replace(/_/g, ' '));
             const newLink = document.createElement('a');
             newLink.className = 'wiki-link';
             newLink.textContent = linkText;
@@ -485,6 +490,7 @@
             handleForcedClick(link.getAttribute('data-target'));
             }
             });
-    </script>
+
+     </script>
 </body>
 </html>
