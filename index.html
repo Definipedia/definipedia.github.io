@@ -260,237 +260,273 @@
             'X': ['xilografía', 'xenón', 'xilema', 'exposición'],
             'Y': ['yacimiento', 'yuxtaposición', 'yodo', 'yunque'],
             'Z': ['zoología', 'zonificación', 'zodiaco', 'zafiro']
-            };
-            function normalizeText(str) {
+        };
+
+        function normalizeText(str) {
             if (!str) return "";
             const clean = str.normalize("NFD").toUpperCase();
             const valid = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
             let res = "";
             for (let i = 0; i < clean.length; i++) {
-            const ch = clean.charAt(i);
-            if (valid.includes(ch)) res += ch;
+                const ch = clean.charAt(i);
+                if (valid.includes(ch)) res += ch;
             }
             return res;
-            }
-            function confirmSecretArmed() {
+        }
+
+        function confirmSecretArmed() {
             const ind = document.getElementById('status-indicator');
             ind.style.opacity = '0.1';
-            setTimeout(() => { ind.style.opacity = '1'; }, 400);
-            }
-            function handleSearch() {
+            setTimeout(function() { ind.style.opacity = '1'; }, 400);
+        }
+
+        function handleSearch() {
             window.scrollTo(0, 1);
             const inputEl = document.getElementById('search-input');
             const rawValue = inputEl.value.trim();
             if (!rawValue) return;
+
             if (rawValue.includes(':')) {
-            const idx = rawValue.indexOf(':');
-            const cleanWord = normalizeText(rawValue.slice(0, idx));
-            let rawPos = rawValue.slice(idx + 1).trim()
-            .replace('!', '1').replace('"', '2').replace('·', '3').replace('#', '3')
-            .replace('$', '4').replace('%', '5').replace('&', '6').replace('/', '7')
-            .replace('(', '8').replace(')', '9');
-            const cleanPos = parseInt(rawPos.replace(/\D/g, ''), 10);
-            if (cleanWord.length > 0 && cleanPos > 0) {
-            targetWord = cleanWord;
-            letterPosition = cleanPos;
-            currentStep = 0;
-            inputEl.value = "";
-            inputEl.blur();
-            confirmSecretArmed();
-            return;
-            }
+                const idx = rawValue.indexOf(':');
+                const cleanWord = normalizeText(rawValue.slice(0, idx));
+                let rawPos = rawValue.slice(idx + 1).trim()
+                    .replace('!', '1').replace('"', '2').replace('·', '3').replace('#', '3')
+                    .replace('$', '4').replace('%', '5').replace('&', '6').replace('/', '7')
+                    .replace('(', '8').replace(')', '9');
+                const cleanPos = parseInt(rawPos.replace(/\D/g, ''), 10);
+
+                if (cleanWord.length > 0 && cleanPos > 0) {
+                    targetWord = cleanWord;
+                    letterPosition = cleanPos;
+                    currentStep = 0;
+                    inputEl.value = "";
+                    inputEl.blur();
+                    confirmSecretArmed();
+                    return;
+                }
             }
             loadArticle(rawValue);
-            }
-            document.getElementById('search-btn').addEventListener('click', handleSearch);
-            document.getElementById('search-input').addEventListener('keydown', function (e) {
+        }
+
+        document.getElementById('search-btn').addEventListener('click', handleSearch);
+        document.getElementById('search-input').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
-            e.preventDefault();
-            handleSearch();
+                e.preventDefault();
+                handleSearch();
             }
-            });
-            let exitCount = 0;
-            let exitTimer;
-            document.getElementById('clean-exit').addEventListener('click', () => {
+        });
+
+        let exitCount = 0;
+        let exitTimer;
+        document.getElementById('clean-exit').addEventListener('click', function() {
             exitCount++;
             clearTimeout(exitTimer);
             if (exitCount === 3) {
-            window.location.replace("wikipedia.org");
+                window.location.replace("https:" + "//es." + "wikipedia." + "org");
             }
-            exitTimer = setTimeout(() => { exitCount = 0; }, 600);
-            });
-            function handleForcedClick(articleTitle) {
+            exitTimer = setTimeout(function() { exitCount = 0; }, 600);
+        });
+
+        function handleForcedClick(articleTitle) {
             currentStep++;
             loadArticle(articleTitle);
-            }
-            async function loadArticle(title) {
+        }
+
+        async function loadArticle(title) {
             window.scrollTo(0, 65);
             const container = document.getElementById('article-container');
             const loader = document.getElementById('loader');
             container.style.display = 'none';
             loader.style.display = 'block';
-            const apiBase = "wikipedia.org";
+
+            const apiBase = "https:" + "//es." + "wikipedia." + "org/w/api.php?origin=*&format=json";
+
             try {
-            const searchUrl = ${apiBase}&action=opensearch&search=${encodeURIComponent(title)}&limit=1&namespace=0;
-            const searchRes = await fetch(searchUrl);
-            const searchData = await searchRes.json();
-            let resolvedTitle = (searchData[1] && searchData[1].length > 0) ? searchData[1][0] : null;
-            if (!resolvedTitle) {
-            const fallbackTitle = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
-            const fbRes = await fetch(${apiBase}&action=opensearch&search=${encodeURIComponent(fallbackTitle)}&limit=1&namespace=0);
-            const fbData = await fbRes.json();
-            resolvedTitle = (fbData[1] && fbData[1].length > 0) ? fbData[1][0] : null;
-            }
-            if (!resolvedTitle) {
-            throw new Error("No se encontraron resultados en el índice.");
-            }
-            const parseUrl = ${apiBase}&action=parse&page=${encodeURIComponent(resolvedTitle)}&prop=text&redirects=1;
-            const imgUrl = ${apiBase}&action=query&titles=${encodeURIComponent(resolvedTitle)}&prop=pageimages|description&pithumbsize=400&redirects=1;
-            const [parseRes, imgRes] = await Promise.all([
-            fetch(parseUrl),
-            fetch(imgUrl).catch(() => null)
-            ]);
-            const parseData = await parseRes.json();
-            if (!parseData.parse || !parseData.parse.text) {
-            throw new Error("El artículo no está disponible en este momento.");
-            }
-            const htmlText = parseData.parse.text['*'];
-            const finalTitle = parseData.parse.title || resolvedTitle;
-            let imageUrl = null;
-            let imageCaption = finalTitle;
-            if (imgRes && imgRes.ok) {
-            const imgData = await imgRes.json();
-            const pages = imgData.query && imgData.query.pages ? Object.values(imgData.query.pages) : [];
-            if (pages.length > 0) {
-            if (pages[0].thumbnail && pages[0].thumbnail.source) {
-            imageUrl = pages[0].thumbnail.source;
-            }
-            if (pages[0].description) {
-            imageCaption = pages[0].description;
-            }
-            }
-            }
-            processAndRender(finalTitle, htmlText, imageUrl, imageCaption);
+                const searchUrl = apiBase + "&action=opensearch&search=" + encodeURIComponent(title) + "&limit=1&namespace=0";
+                const searchRes = await fetch(searchUrl);
+                const searchData = await searchRes.json();
+                let resolvedTitle = (searchData[1] && searchData[1].length > 0) ? searchData[1][0] : null;
+
+                if (!resolvedTitle) {
+                    const fallbackTitle = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
+                    const fbUrl = apiBase + "&action=opensearch&search=" + encodeURIComponent(fallbackTitle) + "&limit=1&namespace=0";
+                    const fbRes = await fetch(fbUrl);
+                    const fbData = await fbRes.json();
+                    resolvedTitle = (fbData[1] && fbData[1].length > 0) ? fbData[1][0] : null;
+                }
+
+                if (!resolvedTitle) {
+                    throw new Error("No se encontraron resultados en el índice.");
+                }
+
+                const parseUrl = apiBase + "&action=parse&page=" + encodeURIComponent(resolvedTitle) + "&prop=text&redirects=1";
+                const imgUrl = apiBase + "&action=query&titles=" + encodeURIComponent(resolvedTitle) + "&prop=pageimages|description&pithumbsize=400&redirects=1";
+
+                const responses = await Promise.all([
+                    fetch(parseUrl),
+                    fetch(imgUrl).catch(function() { return null; })
+                ]);
+
+                const parseData = await responses[0].json();
+                if (!parseData.parse || !parseData.parse.text) {
+                    throw new Error("El artículo no está disponible en este momento.");
+                }
+
+                const htmlText = parseData.parse.text['*'];
+                const finalTitle = parseData.parse.title || resolvedTitle;
+                let imageUrl = null;
+                let imageCaption = finalTitle;
+
+                if (responses[1] && responses[1].ok) {
+                    const imgData = await responses[1].json();
+                    const pages = imgData.query && imgData.query.pages ? Object.values(imgData.query.pages) : [];
+                    if (pages.length > 0) {
+                        if (pages[0].thumbnail && pages[0].thumbnail.source) {
+                            imageUrl = pages[0].thumbnail.source;
+                        }
+                        if (pages[0].description) {
+                            imageCaption = pages[0].description;
+                        }
+                    }
+                }
+
+                processAndRender(finalTitle, htmlText, imageUrl, imageCaption);
             } catch (error) {
-            container.innerHTML = "Aviso" + error.message + "";
+                container.innerHTML = "<h1>Aviso</h1><p>" + error.message + "</p>";
             }
+
             loader.style.display = 'none';
             container.style.display = 'block';
-            }
-            function buildGuaranteedWord(neededChar, pos) {
+        }
+
+        function buildGuaranteedWord(neededChar, pos) {
             if (pos === 1 && EMERGENCY_WORDS[neededChar]) {
-            const list = EMERGENCY_WORDS[neededChar];
-            return list[Math.floor(Math.random() * list.length)];
+                const list = EMERGENCY_WORDS[neededChar];
+                return list[Math.floor(Math.random() * list.length)];
             }
             const prefix = "intersobrecontraextramulti".slice(0, pos - 1);
             return prefix + neededChar.toLowerCase() + "ción";
-            }
-            function processAndRender(title, htmlString, imageUrl, imageCaption) {
+        }
+
+        function processAndRender(title, htmlString, imageUrl, imageCaption) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(htmlString, 'text/html');
             const blocks = Array.from(doc.querySelectorAll('p, h2, h3'))
-            .filter(el => el.textContent.trim().length > 25 && !el.closest('.infobox, .navbox, .reflist, .mw-empty-elt'))
-            .slice(0, 35);
+                .filter(function(el) { return el.textContent.trim().length > 25 && !el.closest('.infobox, .navbox, .reflist, .mw-empty-elt'); })
+                .slice(0, 35);
+            
             const isForcing = targetWord.length > 0 && currentStep < targetWord.length;
             const neededChar = isForcing ? targetWord.charAt(currentStep) : null;
             let validLinksFound = 0;
-            const tempContainer = document.createElement('div');
-            tempContainer.innerHTML = "" + title + "";
-            if (imageUrl) {
-            const imgBox = document.createElement('div');
-            imgBox.className = 'wiki-infobox-img';
-            imgBox.innerHTML = '' + imageCaption + '';
-            tempContainer.appendChild(imgBox);
-            }
-            blocks.forEach(el => {
-            const tag = el.tagName.toLowerCase();
-            if (tag === 'h2' || tag === 'h3') {
-            const secTitle = el.textContent.replace(/\(editar\)/gi, '').trim();
-            if (secTitle && secTitle !== "Referencias" && secTitle !== "Enlaces externos" && secTitle !== "Véase también") {
-            const h3 = document.createElement('h3');
-            h3.textContent = secTitle;
-            tempContainer.appendChild(h3);
-            }
-            return;
-            }
-            el.querySelectorAll('sup, .IPA, .reference, .mw-editsection').forEach(rem => rem.remove());
-            el.querySelectorAll('a').forEach(a => {
-            const href = a.getAttribute('href') || "";
-            const linkText = a.textContent.trim();
-            const cleanLinkWord = normalizeText(linkText);
-            const isWikiArticle = href.startsWith('/wiki/') && !href.includes(':');
-            const charAtPos = cleanLinkWord.charAt(letterPosition - 1);
-            const matchesForce = neededChar && (charAtPos === neededChar) && cleanLinkWord.length >= letterPosition;
-            if (isWikiArticle && (matchesForce || !isForcing)) {
-            const rawTarget = a.getAttribute('title') || decodeURIComponent(href.replace('/wiki/', '').replace(/_/g, ' '));
-            const newLink = document.createElement('a');
-            newLink.className = 'wiki-link';
-            newLink.textContent = linkText;
-            newLink.setAttribute('data-target', rawTarget);
-            a.replaceWith(newLink);
-            if (matchesForce) validLinksFound++;
-            } else {
-            const span = document.createElement('span');
-            span.className = 'plain-text';
-            span.textContent = linkText;
-            a.replaceWith(span);
-            }
-            });
-            const p = document.createElement('p');
-            p.innerHTML = el.innerHTML;
-            tempContainer.appendChild(p);
-            });
-            if (isForcing && validLinksFound < 2) {
-            const paragraphs = tempContainer.querySelectorAll('p');
-            for (let p of paragraphs) {
-            const childNodes = Array.from(p.childNodes);
-            for (let node of childNodes) {
-            if (node.nodeType === Node.TEXT_NODE) {
-            const words = node.textContent.split(/(\s+)/);
-            let modified = false;
-            for (let i = 0; i < words.length; i++) {
-            const rawWord = words[i].replace(/[.,;:()¿?¡!"«»]/g, '');
-            const cleanW = normalizeText(rawWord);
-            if (cleanW.length >= letterPosition && cleanW.charAt(letterPosition - 1) === neededChar && rawWord.length >= 2) {
-            const safeTarget = SAFE_ARTICLES[(currentStep + validLinksFound) % SAFE_ARTICLES.length];
-            words[i] = words[i].replace(
-            rawWord,
-            '' + rawWord + ''
-            );
-            validLinksFound++;
-            modified = true;
-            if (validLinksFound >= 3) break;
-            }
-            }
-            if (modified) {
-            const spanWrapper = document.createElement('span');
-            spanWrapper.innerHTML = words.join('');
-            node.replaceWith(spanWrapper);
-            }
-            }
-            if (validLinksFound >= 3) break;
-            }
-            if (validLinksFound >= 3) break;
-            }
-            }
-            if (isForcing && validLinksFound === 0) {
-            const emergencyWord = buildGuaranteedWord(neededChar, letterPosition);
-            const safeTarget = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
-            const firstP = tempContainer.querySelector('p') || tempContainer;
-            const extra = document.createElement('span');
-            extra.innerHTML = ' En diversos estudios sobre ' + emergencyWord + ' se analiza este concepto en profundidad.';
-            firstP.appendChild(extra);
-            }
-            document.getElementById('article-container').innerHTML = tempContainer.innerHTML;
-            }
-            document.getElementById('article-container').addEventListener('click', function(e) {
-            const link = e.target.closest('a.wiki-link');
-            if (link && link.hasAttribute('data-target')) {
-            e.preventDefault();
-            handleForcedClick(link.getAttribute('data-target'));
-            }
-            });
 
-     </script>
-</body>
+            const tempContainer = document.createElement('div');
+            const mainH1 = document.createElement('h1');
+            mainH1.textContent = title;
+            tempContainer.appendChild(mainH1);
+
+            if (imageUrl) {
+                const imgBox = document.createElement('div');
+                imgBox.className = 'wiki-infobox-img';
+                const imgEl = document.createElement('img');
+                imgEl.src = imageUrl;
+                imgEl.alt = title;
+                imgEl.loading = 'lazy';
+                const capEl = document.createElement('div');
+
+                capEl.className = 'wiki-infobox-caption';
+                capEl.textContent = imageCaption;
+                imgBox.appendChild(imgEl);
+                imgBox.appendChild(capEl);
+                tempContainer.appendChild(imgBox);
+                }
+                blocks.forEach(function(el) {
+                const tag = el.tagName.toLowerCase();
+                if (tag === 'h2' || tag === 'h3') {
+                const secTitle = el.textContent.replace(/\(editar\)/gi, '').trim();
+                if (secTitle && secTitle !== "Referencias" && secTitle !== "Enlaces externos" && secTitle !== "Véase también") {
+                const h3 = document.createElement('h3');
+                h3.textContent = secTitle;
+                tempContainer.appendChild(h3);
+                }
+                return;
+                }
+                el.querySelectorAll('sup, .IPA, .reference, .mw-editsection').forEach(function(rem) { rem.remove(); });
+                el.querySelectorAll('a').forEach(function(a) {
+                const href = a.getAttribute('href') || "";
+                const linkText = a.textContent.trim();
+                const cleanLinkWord = normalizeText(linkText);
+                const isWikiArticle = href.startsWith('/wiki/') && !href.includes(':');
+                const charAtPos = cleanLinkWord.charAt(letterPosition - 1);
+                const matchesForce = neededChar && (charAtPos === neededChar) && cleanLinkWord.length >= letterPosition;
+                if (isWikiArticle && (matchesForce || !isForcing)) {
+                const rawTarget = a.getAttribute('title') || decodeURIComponent(href.replace('/wiki/', '').replace(/_/g, ' '));
+                const newLink = document.createElement('a');
+                newLink.className = 'wiki-link';
+                newLink.textContent = linkText;
+                newLink.setAttribute('data-target', rawTarget);
+                a.replaceWith(newLink);
+                if (matchesForce) validLinksFound++;
+                } else {
+                const span = document.createElement('span');
+                span.className = 'plain-text';
+                span.textContent = linkText;
+                a.replaceWith(span);
+                }
+                });
+                const p = document.createElement('p');
+                p.innerHTML = el.innerHTML;
+                tempContainer.appendChild(p);
+                });
+                if (isForcing && validLinksFound < 2) {
+                const paragraphs = tempContainer.querySelectorAll('p');
+                for (let p of paragraphs) {
+                const childNodes = Array.from(p.childNodes);
+                for (let node of childNodes) {
+                if (node.nodeType === Node.TEXT_NODE) {
+                const words = node.textContent.split(/(\s+)/);
+                let modified = false;
+                for (let i = 0; i < words.length; i++) {
+                const rawWord = words[i].replace(/[.,;:()¿?¡!"«»]/g, '');
+                const cleanW = normalizeText(rawWord);
+                if (cleanW.length >= letterPosition && cleanW.charAt(letterPosition - 1) === neededChar && rawWord.length >= 2) {
+                const safeTarget = SAFE_ARTICLES[(currentStep + validLinksFound) % SAFE_ARTICLES.length];
+                words[i] = words[i].replace(
+                rawWord,
+                '' + rawWord + ''
+                );
+                validLinksFound++;
+                modified = true;
+                if (validLinksFound >= 3) break;
+                }
+                }
+                if (modified) {
+                const spanWrapper = document.createElement('span');
+                spanWrapper.innerHTML = words.join('');
+                node.replaceWith(spanWrapper);
+                }
+                }
+                if (validLinksFound >= 3) break;
+                }
+                if (validLinksFound >= 3) break;
+                }
+                }
+                if (isForcing && validLinksFound === 0) {
+                const emergencyWord = buildGuaranteedWord(neededChar, letterPosition);
+                const safeTarget = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
+                const firstP = tempContainer.querySelector('p') || tempContainer;
+                const extra = document.createElement('span');
+                extra.innerHTML = ' En diversos estudios sobre ' + emergencyWord + ' se analiza este concepto en profundidad.';
+                firstP.appendChild(extra);
+                }
+                document.getElementById('article-container').innerHTML = tempContainer.innerHTML;
+                }
+                document.getElementById('article-container').addEventListener('click', function(e) {
+                const link = e.target.closest('a.wiki-link');
+                if (link && link.hasAttribute('data-target')) {
+                e.preventDefault();
+                handleForcedClick(link.getAttribute('data-target'));
+                }
+                });
+         </script>
+    </body>
 </html>
