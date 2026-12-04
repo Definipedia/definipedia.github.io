@@ -400,13 +400,28 @@
             container.style.display = 'block';
         }
 
-        function buildGuaranteedWord(neededChar, pos) {
+         function buildGuaranteedWord(neededChar, pos) {
             if (pos === 1 && EMERGENCY_WORDS[neededChar]) {
                 const list = EMERGENCY_WORDS[neededChar];
                 return list[Math.floor(Math.random() * list.length)];
             }
-            const prefix = "intersobrecontraextramulti".slice(0, pos - 1);
-            return prefix + neededChar.toLowerCase() + "ción";
+            // Diccionario de palabras largas reales para posiciones 2 a 8
+            const longWords = [
+                "extraordinario", "internacional", "transformación", "descubrimiento",
+                "investigación", "administración", "representación", "característica",
+                "infraestructura", "correspondencia", "responsabilidad", "establecimiento",
+                "arquitectónico", "electrodoméstico", "otorrinolaringólogo", "desoxirribonucleico"
+            ];
+            for (let i = 0; i < longWords.length; i++) {
+                const clean = normalizeText(longWords[i]);
+                if (clean.length >= pos && clean.charAt(pos - 1) === neededChar) {
+                    return longWords[i];
+                }
+            }
+            // Si no hay coincidencia exacta en el diccionario, construye una palabra con la letra en la posición exacta
+            const filler = "intersobrecontraextramultisuperultra";
+            const prefix = filler.slice(0, Math.max(0, pos - 1));
+            return prefix + neededChar.toLowerCase() + "miento";
         }
 
         function processAndRender(title, htmlString, imageUrl, imageCaption) {
@@ -433,101 +448,114 @@
                 imgEl.alt = title;
                 imgEl.loading = 'lazy';
                 const capEl = document.createElement('div');
-
                 capEl.className = 'wiki-infobox-caption';
                 capEl.textContent = imageCaption;
                 imgBox.appendChild(imgEl);
                 imgBox.appendChild(capEl);
                 tempContainer.appendChild(imgBox);
-                }
-                blocks.forEach(function(el) {
+            }
+
+            blocks.forEach(function(el) {
                 const tag = el.tagName.toLowerCase();
                 if (tag === 'h2' || tag === 'h3') {
-                const secTitle = el.textContent.replace(/\(editar\)/gi, '').trim();
-                if (secTitle && secTitle !== "Referencias" && secTitle !== "Enlaces externos" && secTitle !== "Véase también") {
-                const h3 = document.createElement('h3');
-                h3.textContent = secTitle;
-                tempContainer.appendChild(h3);
+                    const secTitle = el.textContent.replace(/\[editar\]/gi, '').trim();
+                    if (secTitle && secTitle !== "Referencias" && secTitle !== "Enlaces externos" && secTitle !== "Véase también") {
+                        const h3 = document.createElement('h3');
+                        h3.textContent = secTitle;
+                        tempContainer.appendChild(h3);
+                    }
+                    return;
                 }
-                return;
-                }
+
                 el.querySelectorAll('sup, .IPA, .reference, .mw-editsection').forEach(function(rem) { rem.remove(); });
                 el.querySelectorAll('a').forEach(function(a) {
-                const href = a.getAttribute('href') || "";
-                const linkText = a.textContent.trim();
-                const cleanLinkWord = normalizeText(linkText);
-                const isWikiArticle = href.startsWith('/wiki/') && !href.includes(':');
-                const charAtPos = cleanLinkWord.charAt(letterPosition - 1);
-                const matchesForce = neededChar && (charAtPos === neededChar) && cleanLinkWord.length >= letterPosition;
-                if (isWikiArticle && (matchesForce || !isForcing)) {
-                const rawTarget = a.getAttribute('title') || decodeURIComponent(href.replace('/wiki/', '').replace(/_/g, ' '));
-                const newLink = document.createElement('a');
-                newLink.className = 'wiki-link';
-                newLink.textContent = linkText;
-                newLink.setAttribute('data-target', rawTarget);
-                a.replaceWith(newLink);
-                if (matchesForce) validLinksFound++;
-                } else {
-                const span = document.createElement('span');
-                span.className = 'plain-text';
-                span.textContent = linkText;
-                a.replaceWith(span);
-                }
+                    const href = a.getAttribute('href') || "";
+                    const linkText = a.textContent.trim();
+                    const cleanLinkWord = normalizeText(linkText);
+
+                    const isWikiArticle = href.startsWith('/wiki/') && !href.includes(':');
+                    const charAtPos = cleanLinkWord.charAt(letterPosition - 1);
+                    const matchesForce = neededChar && (charAtPos === neededChar) && cleanLinkWord.length >= letterPosition;
+
+                    if (isWikiArticle && (matchesForce || !isForcing)) {
+                        const rawTarget = a.getAttribute('title') || decodeURIComponent(href.replace('/wiki/', '').replace(/_/g, ' '));
+                        const newLink = document.createElement('a');
+                        newLink.className = 'wiki-link';
+                        newLink.textContent = linkText;
+                        newLink.setAttribute('data-target', rawTarget);
+                        a.replaceWith(newLink);
+                        if (matchesForce) validLinksFound++;
+                    } else {
+                        const span = document.createElement('span');
+                        span.className = 'plain-text';
+                        span.textContent = linkText;
+                        a.replaceWith(span);
+                    }
                 });
+
                 const p = document.createElement('p');
                 p.innerHTML = el.innerHTML;
                 tempContainer.appendChild(p);
-                });
-                if (isForcing && validLinksFound < 2) {
+            });
+
+            // 1. Buscar palabras sueltas en el texto del artículo que cumplan la regla
+            if (isForcing && validLinksFound < 3) {
                 const paragraphs = tempContainer.querySelectorAll('p');
                 for (let p of paragraphs) {
-                const childNodes = Array.from(p.childNodes);
-                for (let node of childNodes) {
-                if (node.nodeType === Node.TEXT_NODE) {
-                const words = node.textContent.split(/(\s+)/);
-                let modified = false;
-                for (let i = 0; i < words.length; i++) {
-                const rawWord = words[i].replace(/[.,;:()¿?¡!"«»]/g, '');
-                const cleanW = normalizeText(rawWord);
-                if (cleanW.length >= letterPosition && cleanW.charAt(letterPosition - 1) === neededChar && rawWord.length >= 2) {
-                const safeTarget = SAFE_ARTICLES[(currentStep + validLinksFound) % SAFE_ARTICLES.length];
-                words[i] = words[i].replace(
-                rawWord,
-                '' + rawWord + ''
-                );
-                validLinksFound++;
-                modified = true;
-                if (validLinksFound >= 3) break;
+                    const childNodes = Array.from(p.childNodes);
+                    for (let node of childNodes) {
+                        if (node.nodeType === Node.TEXT_NODE) {
+                            const words = node.textContent.split(/(\s+)/);
+                            let modified = false;
+                            for (let i = 0; i < words.length; i++) {
+                                const rawWord = words[i].replace(/[.,;:()¿?¡!"«»]/g, '');
+                                const cleanW = normalizeText(rawWord);
+                                if (cleanW.length >= letterPosition && cleanW.charAt(letterPosition - 1) === neededChar && rawWord.length >= 2) {
+                                    const safeTarget = SAFE_ARTICLES[(currentStep + validLinksFound) % SAFE_ARTICLES.length];
+                                    words[i] = words[i].replace(
+                                        rawWord,
+                                        '<a class="wiki-link" data-target="' + safeTarget + '">' + rawWord + '</a>'
+                                    );
+                                    validLinksFound++;
+                                    modified = true;
+                                    if (validLinksFound >= 4) break;
+                                }
+                            }
+                            if (modified) {
+                                const spanWrapper = document.createElement('span');
+                                spanWrapper.innerHTML = words.join('');
+                                node.replaceWith(spanWrapper);
+                            }
+                        }
+                        if (validLinksFound >= 4) break;
+                    }
+                    if (validLinksFound >= 4) break;
                 }
+            }
+
+            // 2. GARANTÍA ABSOLUTA: Si hay 0 enlaces (o si el artículo vino vacío), inyectar SIEMPRE al menos 2 enlaces forzados
+            if (isForcing) {
+                const currentLinks = tempContainer.querySelectorAll('a.wiki-link').length;
+                if (currentLinks === 0) {
+                    const word1 = buildGuaranteedWord(neededChar, letterPosition);
+                    const word2 = buildGuaranteedWord(neededChar, letterPosition);
+                    const safe1 = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
+                    const safe2 = SAFE_ARTICLES[(currentStep + 1) % SAFE_ARTICLES.length];
+                    
+                    let targetP = tempContainer.querySelector('p');
+                    if (!targetP) {
+                        targetP = document.createElement('p');
+                        tempContainer.appendChild(targetP);
+                    }
+                    const forcedSpan = document.createElement('span');
+                    forcedSpan.innerHTML = ' Este concepto guarda estrecha relación con <a class="wiki-link" data-target="' + safe1 + '">' + word1 + '</a> y los fundamentos de <a class="wiki-link" data-target="' + safe2 + '">' + word2 + '</a> dentro de su campo de estudio.';
+                    targetP.appendChild(forcedSpan);
                 }
-                if (modified) {
-                const spanWrapper = document.createElement('span');
-                spanWrapper.innerHTML = words.join('');
-                node.replaceWith(spanWrapper);
-                }
-                }
-                if (validLinksFound >= 3) break;
-                }
-                if (validLinksFound >= 3) break;
-                }
-                }
-                if (isForcing && validLinksFound === 0) {
-                const emergencyWord = buildGuaranteedWord(neededChar, letterPosition);
-                const safeTarget = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
-                const firstP = tempContainer.querySelector('p') || tempContainer;
-                const extra = document.createElement('span');
-                extra.innerHTML = ' En diversos estudios sobre ' + emergencyWord + ' se analiza este concepto en profundidad.';
-                firstP.appendChild(extra);
-                }
-                document.getElementById('article-container').innerHTML = tempContainer.innerHTML;
-                }
-                document.getElementById('article-container').addEventListener('click', function(e) {
-                const link = e.target.closest('a.wiki-link');
-                if (link && link.hasAttribute('data-target')) {
-                e.preventDefault();
-                handleForcedClick(link.getAttribute('data-target'));
-                }
-                });
+            }
+
+            document.getElementById('article-container').innerHTML = tempContainer.innerHTML;
+        }
+            });
          </script>
     </body>
 </html>
