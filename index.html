@@ -400,12 +400,11 @@
             container.style.display = 'block';
         }
 
-         function buildGuaranteedWord(neededChar, pos) {
+                function buildGuaranteedWord(neededChar, pos) {
             if (pos === 1 && EMERGENCY_WORDS[neededChar]) {
                 const list = EMERGENCY_WORDS[neededChar];
                 return list[Math.floor(Math.random() * list.length)];
             }
-            // Diccionario de palabras largas reales para posiciones 2 a 8
             const longWords = [
                 "extraordinario", "internacional", "transformación", "descubrimiento",
                 "investigación", "administración", "representación", "característica",
@@ -418,7 +417,6 @@
                     return longWords[i];
                 }
             }
-            // Si no hay coincidencia exacta en el diccionario, construye una palabra con la letra en la posición exacta
             const filler = "intersobrecontraextramultisuperultra";
             const prefix = filler.slice(0, Math.max(0, pos - 1));
             return prefix + neededChar.toLowerCase() + "miento";
@@ -498,7 +496,6 @@
                 tempContainer.appendChild(p);
             });
 
-            // 1. Buscar palabras sueltas en el texto del artículo que cumplan la regla
             if (isForcing && validLinksFound < 3) {
                 const paragraphs = tempContainer.querySelectorAll('p');
                 for (let p of paragraphs) {
@@ -533,29 +530,32 @@
                 }
             }
 
-            // 2. GARANTÍA ABSOLUTA: Si hay 0 enlaces (o si el artículo vino vacío), inyectar SIEMPRE al menos 2 enlaces forzados
-            if (isForcing) {
-                const currentLinks = tempContainer.querySelectorAll('a.wiki-link').length;
-                if (currentLinks === 0) {
-                    const word1 = buildGuaranteedWord(neededChar, letterPosition);
-                    const word2 = buildGuaranteedWord(neededChar, letterPosition);
-                    const safe1 = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
-                    const safe2 = SAFE_ARTICLES[(currentStep + 1) % SAFE_ARTICLES.length];
-                    
-                    let targetP = tempContainer.querySelector('p');
-                    if (!targetP) {
-                        targetP = document.createElement('p');
-                        tempContainer.appendChild(targetP);
-                    }
-                    const forcedSpan = document.createElement('span');
-                    forcedSpan.innerHTML = ' Este concepto guarda estrecha relación con <a class="wiki-link" data-target="' + safe1 + '">' + word1 + '</a> y los fundamentos de <a class="wiki-link" data-target="' + safe2 + '">' + word2 + '</a> dentro de su campo de estudio.';
-                    targetP.appendChild(forcedSpan);
+            if (isForcing && tempContainer.querySelectorAll('a.wiki-link').length === 0) {
+                const word1 = buildGuaranteedWord(neededChar, letterPosition);
+                const word2 = buildGuaranteedWord(neededChar, letterPosition);
+                const safe1 = SAFE_ARTICLES[currentStep % SAFE_ARTICLES.length];
+                const safe2 = SAFE_ARTICLES[(currentStep + 1) % SAFE_ARTICLES.length];
+                
+                let targetP = tempContainer.querySelector('p');
+                if (!targetP) {
+                    targetP = document.createElement('p');
+                    tempContainer.appendChild(targetP);
                 }
+                const forcedSpan = document.createElement('span');
+                forcedSpan.innerHTML = ' Este concepto guarda estrecha relación con <a class="wiki-link" data-target="' + safe1 + '">' + word1 + '</a> y los fundamentos de <a class="wiki-link" data-target="' + safe2 + '">' + word2 + '</a> dentro de su campo de estudio.';
+                targetP.appendChild(forcedSpan);
             }
 
             document.getElementById('article-container').innerHTML = tempContainer.innerHTML;
         }
+
+        document.getElementById('article-container').addEventListener('click', function(e) {
+            const link = e.target.closest('a.wiki-link');
+            if (link && link.hasAttribute('data-target')) {
+                e.preventDefault();
+                handleForcedClick(link.getAttribute('data-target'));
+            }
         });
-         </script>
-    </body>
+    </script>
+</body>
 </html>
