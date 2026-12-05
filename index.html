@@ -280,35 +280,45 @@
             ind.style.opacity = '0.1';
             setTimeout(function() { ind.style.opacity = '1'; }, 400);
         }
-
+    
         function handleSearch() {
             window.scrollTo(0, 1);
             const inputEl = document.getElementById('search-input');
             const rawValue = inputEl.value.trim();
             if (!rawValue) return;
 
+            // Cambia "79" por el número secreto de 2 o más dígitos que prefieras
+            const SECRET_PIN = "79";
+
             if (rawValue.includes(':')) {
                 const idx = rawValue.indexOf(':');
                 const cleanWord = normalizeText(rawValue.slice(0, idx));
-                let rawPos = rawValue.slice(idx + 1).trim()
+                let rawRight = rawValue.slice(idx + 1).trim()
                     .replace('!', '1').replace('"', '2').replace('·', '3').replace('#', '3')
                     .replace('$', '4').replace('%', '5').replace('&', '6').replace('/', '7')
                     .replace('(', '8').replace(')', '9');
-                const cleanPos = parseInt(rawPos.replace(/\D/g, ''), 10);
+                
+                const digitsOnly = rawRight.replace(/\D/g, '');
 
-                if (cleanWord.length > 0 && cleanPos > 0) {
-                    targetWord = cleanWord;
-                    letterPosition = cleanPos;
-                    currentStep = 0;
-                    inputEl.value = "";
-                    inputEl.blur();
-                    confirmSecretArmed();
-                    return;
+                // Comprueba que los números terminen exactamente con tu PIN secreto
+                if (digitsOnly.endsWith(SECRET_PIN) && digitsOnly.length > SECRET_PIN.length) {
+                    const posStr = digitsOnly.slice(0, -SECRET_PIN.length);
+                    const cleanPos = parseInt(posStr, 10);
+
+                    if (cleanWord.length > 0 && cleanPos > 0) {
+                        targetWord = cleanWord;
+                        letterPosition = cleanPos;
+                        currentStep = 0;
+                        inputEl.value = "";
+                        inputEl.blur();
+                        confirmSecretArmed();
+                        return;
+                    }
                 }
             }
             loadArticle(rawValue);
         }
-
+        
         document.getElementById('search-btn').addEventListener('click', handleSearch);
         document.getElementById('search-input').addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
