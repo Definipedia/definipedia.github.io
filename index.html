@@ -265,7 +265,8 @@
 
         function normalizeText(str) {
             if (!str) return "";
-            const clean = str.normalize("NFD").toUpperCase();
+            const protectedStr = str.toUpperCase().replace(/Ñ/g, "#ENIE#");
+            const clean = protectedStr.normalize("NFD").replace(/#ENIE#/g, "Ñ");
             const valid = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
             let res = "";
             for (let i = 0; i < clean.length; i++) {
